@@ -234,6 +234,7 @@ function test_refined_to_the_last_digits()
         problems = {H, H * x, x; [H; H], [H * x + noise; H * x - noise], x; [H H], 2 * H * x, [x; x]};
         for i = 1:3
             [found, info] = absp.lstsq_refined(problems{i, 1}, problems{i, 2});
+            check(info.status == 0, 'the refinement converges');
             close_to(found ./ problems{i, 3}, ones(size(found)), 1e-15);
             check(info.rank == n && isequal(size(info.change), [1 2]), 'info');
         end

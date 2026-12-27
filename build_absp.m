@@ -20,19 +20,34 @@ function build_absp()
     if exist('OCTAVE_VERSION', 'builtin')
         in_octave(common, sources, fullfile(target, 'absp_mex.mex'));
     else
-        mex(common{:}, standard_flag(), '-outdir', target, '-output', 'absp_mex', sources{:});
+        [flags, libraries] = for_matlab();
+        mex(common{:}, flags, '-outdir', target, '-output', 'absp_mex', sources{:}, libraries{:});
     end
     rehash
     fprintf('absp_mex compiled in %s\n', target);
 end
 
-% The option that asks for C++17.
-function flag = standard_flag()
+% C++17, without joining a product and a sum in one operation (-ffp-contract=off).  gcc does it where the processor allows
+% it, and this spoils the sums in twice the working precision of absp.lstsq_refined.
+function flags = compiler_flags()
+    flags = '-std=c++17 -ffp-contract=off';
+end
+
+% The options for the compiler chosen in MATLAB, and the libraries to be added.
+function [flags, libraries] = for_matlab()
+    libraries = {};
     compiler = mex.getCompilerConfigurations('C++', 'Selected');
     if ~isempty(compiler) && strncmpi(compiler.ShortName, 'MSVC', 4)
-        flag = 'COMPFLAGS=$COMPFLAGS /std:c++17';
-    else
-        flag = 'CXXFLAGS=$CXXFLAGS -std=c++17';
+        flags = 'COMPFLAGS=$COMPFLAGS /std:c++17';
+        return
+    end
+    flags = ['CXXFLAGS=$CXXFLAGS ' compiler_flags()];
+    if isunix() && ~ismac() && ~isempty(compiler)
+        % On Linux MATLAB loads its own C++ library, which may be older than the one of the compiler: the functions needed
+        % are then not found.  They are put inside the MEX file.
+        [status, file] = system([compiler.Details.CompilerExecutable ' -print-file-name=libstdc++.a']);
+        file = strtrim(file);
+        if status == 0 && exist(file, 'file') == 2, libraries = {file}; end
     end
 end
 
@@ -45,7 +60,7 @@ function in_octave(common, sources, output)
     mkdir(work);
     cleanup = onCleanup(@() leave(here, work, flags));
     cd(work);
-    setenv('CXXFLAGS', [strtrim(mkoctfile('-p', 'CXXFLAGS')) ' -std=gnu++17']);
+    setenv('CXXFLAGS', [strtrim(mkoctfile('-p', 'CXXFLAGS')) ' ' compiler_flags()]);
     [~, status] = mkoctfile('--mex', common{:}, '-o', output, sources{:});
     if status ~= 0
         error('absp:build', 'mkoctfile could not compile the library: see the messages above');
