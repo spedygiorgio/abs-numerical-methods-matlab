@@ -27,8 +27,8 @@ function build_absp()
     fprintf('absp_mex compiled in %s\n', target);
 end
 
-% C++17, without joining a product and a sum in one operation (-ffp-contract=off).  gcc does it where the processor allows
-% it, and this spoils the sums in twice the working precision of absp.lstsq_refined.
+% C++17, without joining a product and a sum in one operation (-ffp-contract=off): the results then have the same roundings
+% on processors with and without that operation.
 function flags = compiler_flags()
     flags = '-std=c++17 -ffp-contract=off';
 end
